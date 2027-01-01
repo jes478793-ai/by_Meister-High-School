@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>냉장고 레시피 추천 웹앱</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Noto Sans KR & Inter -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            cream: '#FDF8F3',
+            beige: '#F4E8DE',
+            terracotta: '#C83E2B',
+            mustard: '#FBBF24',
+            darkbrown: '#261F1D',
+            mutedbrown: '#5C4B42'
+          },
+          fontFamily: {
+            sans: ['"Noto Sans KR"', 'Inter', 'sans-serif']
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #FDF8F3;
+      color: #261F1D;
+      font-family: 'Noto Sans KR', 'Inter', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .recipe-card {
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .recipe-card:active {
+      transform: scale(0.98);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- 상단 헤더 -->
+  <header class="w-full max-w-4xl mx-auto px-4 pt-6 pb-4">
+    <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2">
+      <div>
+        <p class="text-xs sm:text-sm font-bold text-terracotta tracking-wide mb-1">식품마이스터고 2학년 · 시연 및 실습용</p>
+        <h1 class="text-2xl sm:text-4xl font-black text-darkbrown">냉장고 레시피 추천 웹앱</h1>
+        <p class="text-sm sm:text-base text-mutedbrown mt-1">냉장고에 있는 재료를 누르면 만들 수 있는 요리를 추천해 줘요.</p>
+      </div>
+    </div>
+
+    <!-- [입력 -> 처리 -> 출력] 흐름 요약 바 -->
+    <div class="mt-5 grid grid-cols-3 gap-2 sm:gap-3 text-center">
+      <div class="bg-beige rounded-2xl p-3 border border-[#E6D5C9]">
+        <div class="text-xs font-bold text-terracotta mb-0.5">입력</div>
+        <div class="text-sm sm:text-base font-black text-darkbrown">재료 선택</div>
+        <div id="flow-input-count" class="text-xs text-mutedbrown mt-1">0개 선택됨</div>
+      </div>
+      <div class="bg-beige rounded-2xl p-3 border border-[#E6D5C9] relative">
+        <div class="text-xs font-bold text-terracotta mb-0.5">처리</div>
+        <div class="text-sm sm:text-base font-black text-darkbrown">일치 개수 계산</div>
+        <div id="flow-process-max" class="text-xs text-mutedbrown mt-1">최고 일치 0개</div>
+      </div>
+      <div class="bg-mustard rounded-2xl p-3 shadow-sm">
+        <div class="text-xs font-bold text-darkbrown/80 mb-0.5">출력</div>
+        <div class="text-sm sm:text-base font-black text-darkbrown">추천 카드</div>
+        <div id="flow-output-count" class="text-xs font-bold text-darkbrown/90 mt-1">총 12개 메뉴</div>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 w-full max-w-4xl mx-auto px-4 pb-12 space-y-6">
+
+    <!-- 1. 입력 영역: 재료 버튼 선택 -->
+    <section class="bg-white rounded-3xl p-4 sm:p-6 shadow-sm border border-[#E6D5C9] space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-base sm:text-lg font-black text-darkbrown flex items-center gap-2">
+          <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-terracotta text-white text-xs">1</span>
+          냉장고 속 재료를 눌러 보세요
+        </h2>
+        <button id="reset-btn" type="button" class="text-xs sm:text-sm font-bold text-terracotta bg-beige hover:bg-[#ebd9cb] px-3 py-1.5 rounded-xl transition cursor-pointer">
+          선택 초기화
+        </button>
+      </div>
+
+      <!-- 시연용 프리셋 버튼 -->
+      <div class="flex flex-wrap items-center gap-2 pt-1">
+        <span class="text-xs font-bold text-mutedbrown mr-1">빠른 선택 프리셋:</span>
+        <button type="button" data-preset="morning" class="preset-btn text-xs font-bold px-3 py-1.5 rounded-xl bg-mustard/25 text-darkbrown hover:bg-mustard/40 border border-mustard/50 transition cursor-pointer">
+          🍳 아침 간편식
+        </button>
+        <button type="button" data-preset="leftover" class="preset-btn text-xs font-bold px-3 py-1.5 rounded-xl bg-mustard/25 text-darkbrown hover:bg-mustard/40 border border-mustard/50 transition cursor-pointer">
+          🥬 잔반 활용
+        </button>
+        <button type="button" data-preset="protein" class="preset-btn text-xs font-bold px-3 py-1.5 rounded-xl bg-mustard/25 text-darkbrown hover:bg-mustard/40 border border-mustard/50 transition cursor-pointer">
+          💪 단백질 보충
+        </button>
+      </div>
+
+      <!-- 직접 재료 추가 입력창 -->
+      <div class="flex gap-2">
+        <input id="custom-ingredient-input" type="text" placeholder="직접 재료 추가 (예: 당근, 소시지, 우유)" class="flex-1 px-3.5 py-2 rounded-2xl text-sm bg-cream border border-[#E6D5C9] focus:outline-none focus:border-terracotta" />
+        <button id="add-ingredient-btn" type="button" class="px-4 py-2 rounded-2xl text-sm font-bold bg-darkbrown text-white hover:bg-[#3a302d] transition cursor-pointer shrink-0">
+          추가
+        </button>
+      </div>
+
+      <!-- 카테고리별 원재료 토글 버튼 목록 -->
+      <div id="ingredient-list" class="space-y-3 pt-1">
+        <!-- JS로 카테고리별 버튼 렌더링 -->
+      </div>
+    </section>
+
+    <!-- 2. 출력 영역: 추천 요리 카드 -->
+    <section>
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <h2 class="text-base sm:text-lg font-black text-darkbrown flex items-center gap-2">
+          <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-mustard text-darkbrown text-xs">2</span>
+          추천 요리 목록 <span id="selected-summary" class="text-xs font-medium text-mutedbrown">(일치 개수 높은 순)</span>
+        </h2>
+        <span id="ready-badge" class="text-xs font-bold bg-terracotta/10 text-terracotta px-3 py-1 rounded-full">
+          바로 조리 가능: 0개
+        </span>
+      </div>
+
+      <!-- 추천 카드 그리드 -->
+      <div id="recipe-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <!-- JS로 카드 렌더링 -->
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 상세 레시피 모달 (alert 대신 사용) -->
+  <div id="recipe-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+    <div class="bg-cream w-full max-w-md rounded-3xl shadow-2xl border border-[#E6D5C9] overflow-hidden animate-[fadeIn_0.15s_ease]">
+      <div class="bg-beige px-5 py-4 flex items-center justify-between border-b border-[#E6D5C9]">
+        <div>
+          <span id="modal-match-badge" class="inline-block text-xs font-bold bg-mustard text-darkbrown px-2.5 py-0.5 rounded-full mb-1">일치 0/0</span>
+          <h3 id="modal-title" class="text-xl font-black text-darkbrown">요리명</h3>
+        </div>
+        <button id="modal-close" type="button" class="w-9 h-9 rounded-full bg-white text-darkbrown font-bold flex items-center justify-center shadow-sm hover:bg-gray-100 cursor-pointer" aria-label="닫기">
+          ✕
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
+        <!-- 보유 / 부족 재료 -->
+        <div class="grid grid-cols-1 gap-3">
+          <div class="bg-white rounded-2xl p-3 border border-[#E6D5C9]">
+            <p class="text-xs font-bold text-emerald-700 mb-1.5">✔ 가지고 있는 재료</p>
+            <div id="modal-have" class="flex flex-wrap gap-1.5 text-xs"></div>
+          </div>
+          <div class="bg-white rounded-2xl p-3 border border-[#E6D5C9]">
+            <p class="text-xs font-bold text-terracotta mb-1.5">✖ 부족한 재료</p>
+            <div id="modal-missing" class="flex flex-wrap gap-1.5 text-xs"></div>
+          </div>
+        </div>
+
+        <!-- 알레르기 & 위생 체크포인트 -->
+        <div class="bg-amber-50/80 rounded-2xl p-3.5 border border-amber-200 space-y-2">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-xs font-black text-amber-900">⚠ 알레르기 유발 원재료:</span>
+            <div id="modal-allergens" class="flex flex-wrap gap-1 text-xs"></div>
+          </div>
+          <p id="modal-hygiene" class="text-xs text-amber-900/90 leading-relaxed">
+            <strong>위생 체크:</strong> 교차오염 방지(생재료·조리도구 구분) 및 중심온도·냉장보관(0~10℃) 상태를 확인하세요.
+          </p>
+        </div>
+
+        <!-- 간단한 조리법 -->
+        <div class="bg-white rounded-2xl p-4 border border-[#E6D5C9]">
+          <div class="flex items-center justify-between mb-2">
+            <p class="text-sm font-black text-darkbrown">간단한 조리법</p>
+            <span id="modal-time" class="text-xs font-semibold text-mutedbrown">⏱ 10분</span>
+          </div>
+          <ol id="modal-steps" class="list-decimal list-inside text-sm text-mutedbrown space-y-1.5 leading-relaxed"></ol>
+        </div>
+
+        <button id="modal-confirm-btn" type="button" class="w-full py-3 rounded-2xl bg-terracotta text-white font-bold text-sm hover:bg-[#b03524] transition cursor-pointer">
+          닫기
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* =====================================================================
+       [데이터 영역] 학생들이 직접 재료를 추가하거나 레시피를 수정해 볼 수 있습니다.
+       ===================================================================== */
+    const INGREDIENT_CATEGORIES = [
+      { name: '축산·계란', items: ['계란', '스팸/햄', '치즈', '버터'] },
+      { name: '수산', items: ['참치'] },
+      { name: '농산물·채소', items: ['김치', '양파', '대파', '감자', '마늘'] },
+      { name: '두부·콩류', items: ['두부'] },
+      { name: '곡류·양념·장류', items: ['밥', '간장', '고추장'] }
+    ];
+
+    const PRESETS = {
+      morning: ['밥', '계란', '간장', '버터', '치즈'],
+      leftover: ['김치', '밥', '양파', '대파', '감자'],
+      protein: ['두부', '계란', '참치', '스팸/햄', '치즈']
+    };
+
+    const RECIPES = [
+      {
+        id: 1,
+        name: '김치볶음밥',
+        time: '10분',
+        emoji: '🍳',
+        ingredients: ['김치', '밥', '계란', '대파', '스팸/햄'],
+        allergens: ['난류', '돼지고기'],
+        hygiene: '생달걀 취급 후 반드시 손을 씻고, 햄은 개봉 후 밀폐하여 냉장보관하세요.',
+        steps: [
+          '대파와 스팸/햄, 김치를 먹기 좋은 크기로 잘게 썹니다.',
+          '달군 팬에 대파와 스팸/햄을 먼저 볶다가 김치를 넣고 볶습니다.',
+          '밥을 넣고 잘 비벼가며 볶은 뒤 계란 프라이를 올려 마무리합니다.'
+        ]
+      },
+      {
+        id: 2,
+        name: '참치김치찌개',
+        time: '15분',
+        emoji: '🥘',
+        ingredients: ['김치', '참치', '두부', '양파', '대파'],
+        allergens: ['대두', '어류'],
+        hygiene: '통조림 개봉 후 남은 참치는 다른 밀폐용기에 옮겨 냉장보관하세요.',
+        steps: [
+          '냄비에 김치와 양파를 넣고 가볍게 볶아줍니다.',
+          '물을 붓고 끓이다가 참치와 깍둑썬 두부를 넣습니다.',
+          '대파를 올려 3~4분 더 끓여 간을 맞춥니다.'
+        ]
+      },
+      {
+        id: 3,
+        name: '간장계란밥',
+        time: '5분',
+        emoji: '🍚',
+        ingredients: ['밥', '계란', '간장', '버터'],
+        allergens: ['난류', '우유', '대두', '밀'],
+        hygiene: '신선한 계란을 사용하고, 반숙 조리 시 위생 상태와 유통기한을 확인하세요.',
+        steps: [
+          '따뜻한 밥 위에 버터 한 조각을 올려 녹입니다.',
+          '반숙 계란 프라이를 밥 위에 얹습니다.',
+          '간장 1~2스푼을 둘러 비벼 먹습니다.'
+        ]
+      },
+      {
+        id: 4,
+        name: '두부김치',
+        time: '12분',
+        emoji: '🥢',
+        ingredients: ['두부', '김치', '양파', '대파', '마늘'],
+        allergens: ['대두'],
+        hygiene: '두부는 쉽게 상하므로 개봉 즉시 사용하거나 찬물에 담가 냉장보관하세요.',
+        steps: [
+          '두부는 끓는 물에 살짝 데치거나 팬에 노릇하게 굽습니다.',
+          '팬에 김치, 양파, 다진 마늘, 대파를 넣고 볶습니다.',
+          '접시에 두부를 담고 볶은 김치를 곁들입니다.'
+        ]
+      },
+      {
+        id: 5,
+        name: '치즈계란말이',
+        time: '8분',
+        emoji: '🧀',
+        ingredients: ['계란', '치즈', '대파', '양파'],
+        allergens: ['난류', '우유'],
+        hygiene: '계란물이 담긴 볼과 조리된 완성품을 놓는 접시를 분리해 교차오염을 막으세요.',
+        steps: [
+          '계란을 풀고 잘게 다진 대파와 양파를 섞습니다.',
+          '약불로 달군 팬에 계란물을 얇게 붓고 치즈를 올립니다.',
+          '살살 말아가며 익힌 뒤 한입 크기로 썹니다.'
+        ]
+      },
+      {
+        id: 6,
+        name: '참치마요 덮밥',
+        time: '7분',
+        emoji: '🥣',
+        ingredients: ['밥', '참치', '계란', '양파', '간장'],
+        allergens: ['난류', '대두', '밀', '어류'],
+        hygiene: '마요네즈 소스나 계란은 상온에 오래 두지 않도록 주의하세요.',
+        steps: [
+          '채썬 양파를 간장에 졸여 밥 위에 올립니다.',
+          '스크램블 에그를 만들어 한쪽에 담습니다.',
+          '기름을 뺀 참치를 올리고 마요네즈가 있다면 곁들입니다.'
+        ]
+      },
+      {
+        id: 7,
+        name: '감자볶음',
+        time: '12분',
+        emoji: '🥔',
+        ingredients: ['감자', '양파', '마늘', '대파'],
+        allergens: [],
+        hygiene: '감자의 싹이나 녹색 부분은 솔라닌 독성이 있으므로 도려내고 조리하세요.',
+        steps: [
+          '감자를 채 썰어 물에 한 번 헹궈 전분기를 뺍니다.',
+          '팬에 다진 마늘과 양파를 볶다가 감자를 넣고 익힙니다.',
+          '대파와 소금 약간으로 간을 맞춰 마무리합니다.'
+        ]
+      },
+      {
+        id: 8,
+        name: '스팸두부조림',
+        time: '15분',
+        emoji: '🍲',
+        ingredients: ['두부', '스팸/햄', '양파', '대파', '간장', '마늘'],
+        allergens: ['대두', '밀', '돼지고기'],
+        hygiene: '조림 양념이 남았을 경우 완전히 식힌 뒤 밀폐 냉장보관하세요.',
+        steps: [
+          '두부와 스팸/햄을 같은 크기로 썰어 냄비에 담습니다.',
+          '간장, 다진 마늘, 물을 섞어 양념장을 붓고 양파를 올립니다.',
+          '중약불에서 국물이 자작해질 때까지 졸인 뒤 대파를 올립니다.'
+        ]
+      },
+      {
+        id: 9,
+        name: '고추장감자찌개',
+        time: '18분',
+        emoji: '🔥',
+        ingredients: ['감자', '양파', '두부', '대파', '고추장', '마늘'],
+        allergens: ['대두', '밀'],
+        hygiene: '장류를 뜰 때는 물기가 없는 깨끗한 숟가락을 사용해 변질을 예방하세요.',
+        steps: [
+          '냄비에 물을 붓고 고추장과 다진 마늘을 풉니다.',
+          '깍둑썬 감자와 양파를 넣고 감자가 익을 때까지 끓입니다.',
+          '두부와 대파를 넣고 한소끔 더 끓여 완성합니다.'
+        ]
+      },
+      {
+        id: 10,
+        name: '버터치즈감자구이',
+        time: '15분',
+        emoji: '🧈',
+        ingredients: ['감자', '버터', '치즈'],
+        allergens: ['우유'],
+        hygiene: '유제품(버터·치즈)은 0~10℃ 냉장보관하고 개봉 후 빠르게 소비하세요.',
+        steps: [
+          '감자를 삶거나 전자레인지에 4~5분 익힙니다.',
+          '팬에 버터를 녹여 익힌 감자를 노릇하게 굽습니다.',
+          '위에 치즈를 듬뿍 올려 녹인 뒤 완성합니다.'
+        ]
+      },
+      {
+        id: 11,
+        name: '스팸치즈볶음밥',
+        time: '10분',
+        emoji: '🍛',
+        ingredients: ['밥', '스팸/햄', '치즈', '양파', '간장'],
+        allergens: ['우유', '대두', '밀', '돼지고기'],
+        hygiene: '가공육은 중심부까지 충분히 가열해 섭취하세요.',
+        steps: [
+          '스팸/햄과 양파를 잘게 썰어 팬에 볶습니다.',
+          '밥과 간장 1스푼을 넣고 골고루 볶아줍니다.',
+          '치즈를 올려 뚜껑을 덮고 녹으면 완성합니다.'
+        ]
+      },
+      {
+        id: 12,
+        name: '참치계란죽',
+        time: '10분',
+        emoji: '🥄',
+        ingredients: ['밥', '참치', '계란', '대파', '간장'],
+        allergens: ['난류', '대두', '밀', '어류'],
+        hygiene: '계란을 넣은 뒤 충분히 끓여 중심온도(75℃ 이상)를 확보하세요.',
+        steps: [
+          '냄비에 밥과 물을 넣고 밥알이 퍼질 때까지 끓입니다.',
+          '기름 뺀 참치를 넣고 간장으로 살짝 간을 합니다.',
+          '계란을 풀어 넣고 송송 썬 대파를 올려 마무리합니다.'
+        ]
+      }
+    ];
+
+    /* =====================================================================
+       [상태 및 핵심 로직] 입력 -> 처리 -> 출력
+       ===================================================================== */
+    const selectedIngredients = new Set();
+    const customIngredients = [];
+
+    const ingredientListEl = document.getElementById('ingredient-list');
+    const customInputEl = document.getElementById('custom-ingredient-input');
+    const addIngredientBtn = document.getElementById('add-ingredient-btn');
+    const presetBtns = document.querySelectorAll('.preset-btn');
+    const recipeGridEl = document.getElementById('recipe-grid');
+    const flowInputCountEl = document.getElementById('flow-input-count');
+    const flowProcessMaxEl = document.getElementById('flow-process-max');
+    const flowOutputCountEl = document.getElementById('flow-output-count');
+    const readyBadgeEl = document.getElementById('ready-badge');
+    const resetBtn = document.getElementById('reset-btn');
+
+    // 모달 요소
+    const modalEl = document.getElementById('recipe-modal');
+    const modalCloseBtn = document.getElementById('modal-close');
+    const modalConfirmBtn = document.getElementById('modal-confirm-btn');
+
+    // 1. 입력: 카테고리별 재료 토글 버튼 렌더링
+    function renderIngredients() {
+      ingredientListEl.innerHTML = '';
+
+      const allCategories = [...INGREDIENT_CATEGORIES];
+      if (customIngredients.length > 0) {
+        allCategories.push({ name: '직접 추가한 재료', items: customIngredients });
+      }
+
+      allCategories.forEach(cat => {
+        const group = document.createElement('div');
+        group.className = 'flex flex-col sm:flex-row sm:items-start gap-2';
+
+        const label = document.createElement('span');
+        label.className = 'text-xs font-bold text-mutedbrown sm:w-28 shrink-0 sm:pt-2';
+        label.textContent = cat.name;
+
+        const btnWrap = document.createElement('div');
+        btnWrap.className = 'flex flex-wrap gap-2 flex-1';
+
+        cat.items.forEach(item => {
+          const isSelected = selectedIngredients.has(item);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = item;
+          btn.className = isSelected
+            ? 'px-3.5 py-1.5 rounded-2xl text-sm font-bold bg-terracotta text-white shadow-sm border border-terracotta transition cursor-pointer'
+            : 'px-3.5 py-1.5 rounded-2xl text-sm font-bold bg-cream text-darkbrown border border-[#E6D5C9] hover:bg-beige transition cursor-pointer';
+
+          btn.addEventListener('click', () => {
+            if (selectedIngredients.has(item)) {
+              selectedIngredients.delete(item);
+            } else {
+              selectedIngredients.add(item);
+            }
+            renderIngredients();
+            renderRecipes();
+          });
+          btnWrap.appendChild(btn);
+        });
+
+        group.appendChild(label);
+        group.appendChild(btnWrap);
+        ingredientListEl.appendChild(group);
+      });
+    }
+
+    // 직접 재료 추가 함수
+    function addCustomIngredient() {
+      const value = customInputEl.value.trim();
+      if (!value) return;
+
+      const allKnown = INGREDIENT_CATEGORIES.flatMap(c => c.items).concat(customIngredients);
+      if (!allKnown.includes(value)) {
+        customIngredients.push(value);
+      }
+      selectedIngredients.add(value);
+      customInputEl.value = '';
+      renderIngredients();
+      renderRecipes();
+    }
+
+    // 2. 처리 & 3. 출력: 레시피별 일치 개수 계산 후 정렬 및 카드 렌더링
+    function renderRecipes() {
+      const processed = RECIPES.map(recipe => {
+        const have = recipe.ingredients.filter(ing => selectedIngredients.has(ing));
+        const missing = recipe.ingredients.filter(ing => !selectedIngredients.has(ing));
+        const matchCount = have.length;
+        const totalCount = recipe.ingredients.length;
+        const ratio = Math.round((matchCount / totalCount) * 100);
+        return { ...recipe, have, missing, matchCount, totalCount, ratio };
+      });
+
+      // 일치 개수 높은 순 -> 일치율 높은 순 정렬
+      processed.sort((a, b) => {
+        if (b.matchCount !== a.matchCount) return b.matchCount - a.matchCount;
+        return b.ratio - a.ratio;
+      });
+
+      const maxMatch = processed.length ? processed[0].matchCount : 0;
+      const readyCount = processed.filter(r => r.missing.length === 0).length;
+
+      // 상단 흐름 바 수치 업데이트
+      flowInputCountEl.textContent = `${selectedIngredients.size}개 선택됨`;
+      flowProcessMaxEl.textContent = `최고 일치 ${maxMatch}개`;
+      flowOutputCountEl.textContent = `총 ${processed.length}개 메뉴`;
+      readyBadgeEl.textContent = `바로 조리 가능: ${readyCount}개`;
+
+      // 카드 렌더링
+      recipeGridEl.innerHTML = '';
+      processed.forEach(recipe => {
+        const isPerfect = recipe.missing.length === 0;
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'recipe-card text-left w-full bg-white rounded-3xl p-4 sm:p-5 border border-[#E6D5C9] shadow-sm hover:shadow-md flex flex-col justify-between cursor-pointer';
+
+        card.innerHTML = `
+          <div>
+            <div class="flex items-start justify-between gap-2 mb-2">
+              <div class="flex items-center gap-2">
+                <span class="text-2xl" aria-hidden="true">${recipe.emoji}</span>
+                <div>
+                  <h3 class="text-base sm:text-lg font-black text-darkbrown leading-tight">${recipe.name}</h3>
+                  <p class="text-xs text-mutedbrown mt-0.5">⏱ 조리시간 ${recipe.time}</p>
+                </div>
+              </div>
+              <span class="shrink-0 text-xs font-black px-2.5 py-1 rounded-full ${isPerfect ? 'bg-terracotta text-white' : (recipe.matchCount > 0 ? 'bg-mustard text-darkbrown' : 'bg-beige text-mutedbrown')}">
+                ${recipe.matchCount} / ${recipe.totalCount} (${recipe.ratio}%)
+              </span>
+            </div>
+
+            <!-- 일치율 바 -->
+            <div class="w-full h-2 bg-beige rounded-full overflow-hidden mb-3">
+              <div class="h-full rounded-full transition-all duration-300 ${isPerfect ? 'bg-terracotta' : 'bg-mustard'}" style="width: ${recipe.ratio}%"></div>
+            </div>
+
+            <!-- 재료 태그 요약 -->
+            <div class="flex flex-wrap gap-1">
+              ${recipe.ingredients.map(ing => {
+                const ok = selectedIngredients.has(ing);
+                return `<span class="text-[11px] font-bold px-2 py-0.5 rounded-lg ${ok ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-100 text-gray-500'}">${ok ? '✓ ' : ''}${ing}</span>`;
+              }).join('')}
+            </div>
+
+            <!-- 알레르기 배지 -->
+            ${recipe.allergens && recipe.allergens.length > 0 ? `
+              <div class="mt-2 flex flex-wrap gap-1">
+                ${recipe.allergens.map(a => `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-900">⚠ ${a}</span>`).join('')}
+              </div>
+            ` : ''}
+          </div>
+
+          <div class="mt-3 pt-2.5 border-t border-[#F4E8DE] flex items-center justify-between text-xs">
+            <span class="${isPerfect ? 'text-terracotta font-bold' : 'text-mutedbrown'}">
+              ${isPerfect ? '🎉 지금 바로 만들 수 있어요!' : `부족: ${recipe.missing.slice(0, 2).join(', ')}${recipe.missing.length > 2 ? ' 외 ' + (recipe.missing.length - 2) + '개' : ''}`}
+            </span>
+            <span class="font-bold text-darkbrown">조리법 보기 →</span>
+          </div>
+        `;
+
+        card.addEventListener('click', () => openModal(recipe));
+        recipeGridEl.appendChild(card);
+      });
+    }
+
+    // 모달 열기
+    function openModal(recipe) {
+      document.getElementById('modal-match-badge').textContent = `일치 ${recipe.matchCount} / ${recipe.totalCount} (${recipe.ratio}%)`;
+      document.getElementById('modal-title').textContent = `${recipe.emoji} ${recipe.name}`;
+      document.getElementById('modal-time').textContent = `⏱ ${recipe.time}`;
+
+      const haveEl = document.getElementById('modal-have');
+      const missingEl = document.getElementById('modal-missing');
+      const allergensEl = document.getElementById('modal-allergens');
+      const hygieneEl = document.getElementById('modal-hygiene');
+      const stepsEl = document.getElementById('modal-steps');
+
+      haveEl.innerHTML = recipe.have.length
+        ? recipe.have.map(i => `<span class="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 font-bold">${i}</span>`).join('')
+        : '<span class="text-mutedbrown">아직 선택한 보유 재료가 없어요.</span>';
+
+      missingEl.innerHTML = recipe.missing.length
+        ? recipe.missing.map(i => `<span class="px-2.5 py-1 rounded-full bg-red-100 text-terracotta font-bold">${i}</span>`).join('')
+        : '<span class="text-emerald-700 font-bold">부족한 재료가 없습니다! 바로 조리하세요 🎉</span>';
+
+      allergensEl.innerHTML = recipe.allergens && recipe.allergens.length
+        ? recipe.allergens.map(a => `<span class="px-2 py-0.5 rounded-full bg-amber-200 text-amber-950 font-bold">${a}</span>`).join('')
+        : '<span class="text-amber-900">해당 없음</span>';
+
+      hygieneEl.innerHTML = `<strong>위생 체크:</strong> ${recipe.hygiene || '교차오염 방지 및 중심온도·냉장보관 상태를 확인하세요.'}`;
+
+      stepsEl.innerHTML = recipe.steps.map(step => `<li>${step}</li>`).join('');
+
+      modalEl.classList.remove('hidden');
+      modalEl.classList.add('flex');
+    }
+
+    // 모달 닫기
+    function closeModal() {
+      modalEl.classList.add('hidden');
+      modalEl.classList.remove('flex');
+    }
+
+    // 이벤트 연결
+    addIngredientBtn.addEventListener('click', addCustomIngredient);
+    customInputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') addCustomIngredient();
+    });
+
+    presetBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const key = btn.getAttribute('data-preset');
+        const list = PRESETS[key] || [];
+        selectedIngredients.clear();
+        list.forEach(item => selectedIngredients.add(item));
+        renderIngredients();
+        renderRecipes();
+      });
+    });
+
+    resetBtn.addEventListener('click', () => {
+      selectedIngredients.clear();
+      renderIngredients();
+      renderRecipes();
+    });
+    modalCloseBtn.addEventListener('click', closeModal);
+    modalConfirmBtn.addEventListener('click', closeModal);
+    modalEl.addEventListener('click', (e) => {
+      if (e.target === modalEl) closeModal();
+    });
+
+    // 초기 실행
+    renderIngredients();
+    renderRecipes();
+  </script>
+</body>
+</html>
